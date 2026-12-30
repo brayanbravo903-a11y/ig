@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Flor de luz — Mandalas románticas</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #04050b;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    let w = 0, h = 0, dpr = 1;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    const rnd = mulberry32(14022026);
+
+    // Grano sutil para dar textura orgánica
+    const grainCanvas = document.createElement("canvas");
+    grainCanvas.width = grainCanvas.height = 140;
+    const gCtx = grainCanvas.getContext("2d");
+    const gImg = gCtx.createImageData(140, 140);
+    for (let i = 0; i < gImg.data.length; i += 4) {
+      const v = Math.floor(rnd() * 255);
+      gImg.data[i] = v;
+      gImg.data[i + 1] = v;
+      gImg.data[i + 2] = v;
+      gImg.data[i + 3] = 12;
+    }
+    gCtx.putImageData(gImg, 0, 0);
+    const grainPattern = ctx.createPattern(grainCanvas, "repeat");
+
+    // Partículas de polvo/chispas alrededor de la flor
+    const sparks = Array.from({ length: 150 }, () => {
+      const angle = rnd() * Math.PI * 2;
+      const dist = 0.08 + Math.pow(rnd(), 0.72) * 0.56;
+      return {
+        angle,
+        dist,
+        size: 0.7 + rnd() * 2.1,
+        speed: (rnd() - 0.5) * 0.16,
+        twinkle: rnd() * Math.PI * 2,
+        hue: rnd() < 0.25 ? 185 : (rnd() < 0.65 ? 325 : 268)
+      };
+    });
+
+    const layers = [
+      { petals: 8,  reach: 0.42, spread: 0.34, delay: 0.00, cCore: [190, 252, 255], cMid: [96, 212, 244],  cEdge: [120, 140, 255], alpha: 0.72 },
+      { petals: 12, reach: 0.64, spread: 0.29, delay: 0.14, cCore: [255, 232, 248], cMid: [152, 184, 255], cEdge: [148, 92, 235],  alpha: 0.54 },
+      { petals: 16, reach: 0.84, spread: 0.25, delay: 0.28, cCore: [245, 212, 255], cMid: [184, 108, 224], cEdge: [112, 54, 198],  alpha: 0.44 },
+      { petals: 16, reach: 1.00, spread: 0.22, delay: 0.42, cCore: [255, 198, 232], cMid: [132, 74, 212],  cEdge: [68, 36, 148],   alpha: 0.36 }
+    ];
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function rgba(arr, a) {
+      return `rgba(${arr[0]}, ${arr[1]}, ${arr[2]}, ${a.toFixed(3)})`;
+    }
+
+    function drawPetal(radius, spread, progress, layer, shimmer) {
+      const len = radius * progress;
+      if (len < 2) return;
+
+      const ctrlX = Math.sin(spread) * len * 1.15;
+      const ctrlY = -len * 0.62;
+      const tipX = Math.sin(spread * 0.22) * len * 0.22;
+      const tipY = -len;
+
+      // Relleno translúcido romántico
+      const fillGrad = ctx.createLinearGradient(0, 0, tipX, tipY);
+      fillGrad.addColorStop(0.0, rgba(layer.cCore, layer.alpha * 0.45));
+      fillGrad.addColorStop(0.55, rgba(layer.cMid, layer.alpha * 0.24));
+      fillGrad.addColorStop(1.0, rgba(layer.cEdge, 0.02));
+
+      ctx.fillStyle = fillGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+      ctx.quadraticCurveTo(-ctrlX * 0.72, ctrlY * 0.88, 0, 0);
+      ctx.fill();
+
+      // Borde luminoso en curva de Bézier
+      const strokeGrad = ctx.createLinearGradient(0, 0, tipX, tipY);
+      strokeGrad.addColorStop(0.0, rgba(layer.cCore, 0.92 * shimmer));
+      strokeGrad.addColorStop(0.6, rgba(layer.cMid, 0.78 * shimmer));
+      strokeGrad.addColorStop(1.0, rgba(layer.cEdge, 0.42 * shimmer));
+
+      ctx.strokeStyle = strokeGrad;
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+      ctx.quadraticCurveTo(-ctrlX * 0.72, ctrlY * 0.88, 0, 0);
+      ctx.stroke();
+
+      // Nervadura interior delicada
+      ctx.strokeStyle = rgba(layer.cCore, 0.26 * shimmer);
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(ctrlX * 0.24, ctrlY * 0.78, tipX * 0.85, tipY * 0.88);
+      ctx.stroke();
+    }
+
+    const cycleDuration = 7.2;
+    const start = performance.now();
+
+    function frame(now) {
+      const elapsed = (now - start) * 0.001;
+      const loopT = (elapsed % cycleDuration) / cycleDuration;
+
+      // Despliegue suave y repliegue sutil al final del ciclo
+      const unfold = smoothstep(0.0, 0.62, loopT);
+      const fold = 1 - smoothstep(0.84, 1.0, loopT) * 0.55;
+      const bloom = unfold * fold;
+
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const baseRadius = Math.min(w, h) * 0.40;
+
+      // Fondo oscuro con viñeta violeta-azulada
+      const bg = ctx.createRadialGradient(cx, cy, baseRadius * 0.05, cx, cy, Math.max(w, h) * 0.75);
+      bg.addColorStop(0, "#0c1226");
+      bg.addColorStop(0.55, "#060814");
+      bg.addColorStop(1, "#020308");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      // Halo central romántico
+      const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, baseRadius * (0.65 + bloom * 0.55));
+      aura.addColorStop(0, `rgba(180, 245, 255, ${0.26 * bloom})`);
+      aura.addColorStop(0.45, `rgba(154, 108, 232, ${0.14 * bloom})`);
+      aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseRadius * (0.65 + bloom * 0.55), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Capas de pétalos en rotación lenta
+      for (let l = 0; l < layers.length; l++) {
+        const layer = layers[l];
+        const p = smoothstep(layer.delay, layer.delay + 0.48, bloom);
+        if (p <= 0.005) continue;
+
+        const dir = l % 2 === 0 ? 1 : -1;
+        const rot = elapsed * 0.14 * dir + l * 0.28;
+        const breathe = 0.94 + 0.06 * Math.sin(elapsed * 1.8 + l);
+        const radius = baseRadius * layer.reach * breathe;
+
+        for (let i = 0; i < layer.petals; i++) {
+          const a = rot + (i / layer.petals) * Math.PI * 2;
+          const shimmer = 0.75 + 0.25 * Math.sin(elapsed * 2.5 + i * 0.7 + l);
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(a);
+          drawPetal(radius, layer.spread, p, layer, shimmer);
+          drawPetal(radius * 0.92, -layer.spread * 0.85, p * 0.88, layer, shimmer * 0.82);
+          ctx.restore();
+        }
+      }
+
+      // Chispas y polvo estelar
+      for (const s of sparks) {
+        const ang = s.angle + elapsed * s.speed;
+        const r = baseRadius * s.dist * (0.45 + 0.55 * bloom);
+        const x = cx + Math.cos(ang) * r;
+        const y = cy + Math.sin(ang) * r;
+        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsed * 3.1 + s.twinkle));
+
+        ctx.fillStyle = `hsla(${s.hue}, 92%, 78%, ${tw * bloom * 0.85})`;
+        ctx.beginPath();
+        ctx.arc(x, y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Núcleo brillante
+      const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseRadius * 0.14 * (0.5 + bloom * 0.5));
+      core.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      core.addColorStop(0.45, "rgba(155, 240, 255, 0.55)");
+      core.addColorStop(1, "rgba(155, 240, 255, 0)");
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseRadius * 0.14 * (0.5 + bloom * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      if (grainPattern) {
+        ctx.save();
+        ctx.fillStyle = grainPattern;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
